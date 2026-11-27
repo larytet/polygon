@@ -1,0 +1,10 @@
+doc/
+# local config holds the Polygon API key - never commit
+polygonproxy.toml
+*.local.toml
+# build output and local cache
+/polygonproxy
+/bin/
+/cache/
+*.test
+*.out

@@ -1,0 +1,33 @@
+# Copy to polygonproxy.toml, set the key, chmod 600.
+[polygon]
+api_key = "REPLACE_ME"          # required
+base_url = "https://api.polygon.io"
+
+[server]
+listen = "127.0.0.1:8080"
+admin_listen = "127.0.0.1:8081"
+admin_token = "REPLACE_ME"
+client_token = ""               # empty = no client auth
+
+[rate_limit]
+calls_per_second = 30
+burst = 30
+upstream_concurrency = 8
+max_retries = 5
+client_wait_timeout = "30s"
+
+[cache]
+dir = "/var/lib/polygonproxy"
+max_bytes = "50GiB"
+soft_watermark = 0.85
+low_watermark = 0.80
+min_free_disk = "20GiB"
+finalize_delay = "24h"
+
+[evict]
+interval = "60s"                # background worker wakes up this often
+bytes_per_minute = "1GiB"
+files_per_minute = 120
+protect_recent_days = 7
+max_series_evict_fraction = 0.10
+pin = ["grouped/*", "reference/*"]
