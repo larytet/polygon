@@ -9,12 +9,15 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/larytet/polygon/internal/config"
 	"github.com/larytet/polygon/internal/evict"
 	"github.com/larytet/polygon/internal/proxy"
 	"github.com/larytet/polygon/internal/store"
+	"github.com/larytet/polygon/internal/telemetry"
 	"github.com/larytet/polygon/internal/upstream"
 )
 
@@ -60,17 +63,22 @@ func main() {
 }
 
 func serve(cfg *config.Config, res *config.Resolved, st *store.Store, log *slog.Logger, listen string) {
+	tel := telemetry.New(cfg.Telemetry)
+	tel.ObserveCache(func() (int64, int, int64) { return st.Size(), len(st.Snapshot()), res.MaxBytes })
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	go func() { <-sig; tel.Shutdown(5 * time.Second); os.Exit(0) }()
 	up := upstream.New(upstream.Options{
 		BaseURL: cfg.Polygon.BaseURL, APIKey: cfg.Polygon.APIKey, RPS: cfg.RateLimit.CallsPerSecond,
 		Burst: cfg.RateLimit.Burst, Concurrency: cfg.RateLimit.UpstreamConcurrency,
-		MaxRetries: cfg.RateLimit.MaxRetries, WaitTimeout: res.ClientWaitTimeout,
+		MaxRetries: cfg.RateLimit.MaxRetries, WaitTimeout: res.ClientWaitTimeout, Telemetry: tel,
 	})
 	p := proxy.New(proxy.Options{Store: st, Upstream: up, FinalizeDelay: res.FinalizeDelay,
-		ClientToken: cfg.Server.ClientToken, MaxBytes: res.MaxBytes, Log: log})
+		ClientToken: cfg.Server.ClientToken, MaxBytes: res.MaxBytes, Log: log, Telemetry: tel})
 	ev := evict.New(st, evict.Options{MaxBytes: res.MaxBytes, Soft: cfg.Cache.SoftWatermark,
 		Low: cfg.Cache.LowWatermark, BytesPerMinute: res.EvictBytesPerMinute,
 		FilesPerMinute: cfg.Evict.FilesPerMinute, MaxSeriesFrac: cfg.Evict.MaxSeriesEvictFraction,
-		ProtectRecent: time.Duration(cfg.Evict.ProtectRecentDays) * 24 * time.Hour})
+		ProtectRecent: time.Duration(cfg.Evict.ProtectRecentDays) * 24 * time.Hour, Telemetry: tel})
 	// Separate background worker: wakes up every evict.interval, never runs in the write path.
 	go ev.Run(make(chan struct{}), res.EvictInterval)
 

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/larytet/polygon/internal/store"
+	"github.com/larytet/polygon/internal/telemetry"
 )
 
 type Options struct {
@@ -17,6 +18,7 @@ type Options struct {
 	ProtectRecent  time.Duration
 	MaxSeriesFrac  float64
 	Now            func() time.Time
+	Telemetry      *telemetry.Telemetry
 }
 
 type Evictor struct {
@@ -37,6 +39,9 @@ type event struct {
 func New(st *store.Store, o Options) *Evictor {
 	if o.Now == nil {
 		o.Now = time.Now
+	}
+	if o.Telemetry == nil {
+		o.Telemetry = telemetry.Noop()
 	}
 	return &Evictor{o: o, st: st}
 }
@@ -99,6 +104,7 @@ func (e *Evictor) Step() bool {
 		if e.st.TryEvict(g.ID) {
 			e.events = append(e.events, event{now, g.Size})
 			e.seriesHist = append(e.seriesHist, seriesEv{g.Series, now})
+			e.o.Telemetry.Evicted(1, g.Size)
 			e.Files.Add(1)
 			e.Bytes.Add(g.Size)
 			return true

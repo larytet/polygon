@@ -11,6 +11,7 @@ Implemented:
 - Rate limiter (default 30 calls/s), retries with `Retry-After`/back-off, concurrency cap, one fetch for many concurrent identical requests.
 - Parquet (zstd) segments written atomically, JSON index, crash recovery at start, corrupt segments fall back to upstream.
 - Eviction is a separate background worker that wakes up about once a minute; writes never evict. LRU-style score, watermarks, per-minute rate limit, protection of recent and in-use segments.
+- OpenTelemetry metrics (OTLP/HTTP, off by default) for client requests, cache hit/miss, cache size, upstream calls and errors, plus a plain-text `/metrics` on the admin port.
 - The API key is read only from the TOML file, sent upstream in an `Authorization` header, and stripped from client requests, logs and the cache.
 
 Not yet implemented: cached reference endpoints (tickers, splits, dividends, news), grouped daily and open-close storage, split invalidation, `verify`/`warm`/`purge` commands, circuit breaker, stale-on-error, full Prometheus metrics, `next_url` paging of proxy answers (the full range is returned in one response), and the Docker Compose e2e suite. The live check against the real Polygon has not been run yet.
@@ -38,3 +39,30 @@ Tests run against an in-process mock Polygon, no network or key needed.
 ## Layout
 
 `cmd/polygonproxy` CLI and server wiring, `internal/config` TOML, `internal/store` Parquet and index, `internal/upstream` client, `internal/proxy` handler, `internal/evict` background evictor. Specification and test plan live in `doc/` (not tracked).
+
+## Metrics (OpenTelemetry)
+
+Optional and off by default; with it off the instruments are no-ops. Enable in the TOML file:
+
+```toml
+[telemetry]
+enabled = true
+endpoint = "http://otel-collector:4318"   # base URL; empty uses OTEL_EXPORTER_OTLP_ENDPOINT or http://localhost:4318
+service_name = "polygonproxy"
+metrics_interval_seconds = 15
+```
+
+Meter `polygonproxy`:
+
+| metric | type | attributes |
+|---|---|---|
+| `polygonproxy.requests` | counter | `endpoint` = aggs, other; `cache` = HIT, PARTIAL, MISS, BYPASS, ERROR; `status` = 2xx, 4xx, 5xx |
+| `polygonproxy.request.duration` | histogram, s | `endpoint`, `cache` |
+| `polygonproxy.upstream.requests` | counter, one per attempt sent to Polygon | `endpoint`, `status` = 2xx, 4xx, 5xx, error |
+| `polygonproxy.upstream.duration` | histogram, s | `endpoint` |
+| `polygonproxy.upstream.retries` | counter | `reason` = 429, 5xx, network |
+| `polygonproxy.errors` | counter | `type` = client_error, rate_limited, upstream_unavailable, upstream_error, rate_wait_timeout, corrupt_segment, write_skipped, write_failed |
+| `polygonproxy.cache.bytes`, `.segments`, `.limit` | gauges | |
+| `polygonproxy.cache.evicted.files`, `.bytes` | counters | |
+
+Hit ratio is `requests{cache=HIT}` over all aggregate requests; calls saved is requests minus `upstream.requests`.

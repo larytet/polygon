@@ -31,3 +31,9 @@ files_per_minute = 120
 protect_recent_days = 7
 max_series_evict_fraction = 0.10
 pin = ["grouped/*", "reference/*"]
+
+[telemetry]
+enabled = false
+endpoint = "http://otel-collector:4318"   # OTLP/HTTP base URL
+service_name = "polygonproxy"
+metrics_interval_seconds = 15

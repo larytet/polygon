@@ -11,14 +11,17 @@ import (
 	"time"
 
 	toml "github.com/pelletier/go-toml/v2"
+
+	"github.com/larytet/polygon/internal/telemetry"
 )
 
 type Config struct {
-	Polygon   Polygon   `toml:"polygon"`
-	Server    Server    `toml:"server"`
-	RateLimit RateLimit `toml:"rate_limit"`
-	Cache     Cache     `toml:"cache"`
-	Evict     Evict     `toml:"evict"`
+	Polygon   Polygon          `toml:"polygon"`
+	Server    Server           `toml:"server"`
+	RateLimit RateLimit        `toml:"rate_limit"`
+	Cache     Cache            `toml:"cache"`
+	Evict     Evict            `toml:"evict"`
+	Telemetry telemetry.Config `toml:"telemetry"`
 }
 
 type Polygon struct {
@@ -142,6 +145,9 @@ func (c *Config) Validate() (*Resolved, error) {
 	}
 	if r.FinalizeDelay, err = time.ParseDuration(c.Cache.FinalizeDelay); err != nil || r.FinalizeDelay < 0 {
 		return nil, fmt.Errorf("config: cache.finalize_delay invalid")
+	}
+	if err := c.Telemetry.Normalize(); err != nil {
+		return nil, fmt.Errorf("config: %v", err)
 	}
 	if err := os.MkdirAll(c.Cache.Dir, 0o755); err != nil {
 		return nil, fmt.Errorf("config: cache.dir not creatable: %v", err)

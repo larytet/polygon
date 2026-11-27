@@ -20,6 +20,7 @@ import (
 	_ "time/tzdata" // static binaries have no system zoneinfo
 
 	"github.com/larytet/polygon/internal/store"
+	"github.com/larytet/polygon/internal/telemetry"
 	"github.com/larytet/polygon/internal/upstream"
 )
 
@@ -50,6 +51,7 @@ type Options struct {
 	ShortTTL      time.Duration // TTL of non-final data (FR-FRESH-2)
 	MaxBytes      int64         // hard cap; 0 = unlimited (FR-STO-6)
 	Log           *slog.Logger
+	Telemetry     *telemetry.Telemetry
 }
 
 type Metrics struct {
@@ -79,6 +81,9 @@ func New(o Options) *Proxy {
 	if o.ShortTTL == 0 {
 		o.ShortTTL = 15 * time.Second
 	}
+	if o.Telemetry == nil {
+		o.Telemetry = telemetry.Noop()
+	}
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
@@ -102,11 +107,49 @@ func newID() string {
 	return hex.EncodeToString(b)
 }
 
-func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// statusWriter remembers the status code written to the client.
+type statusWriter struct {
+	http.ResponseWriter
+	code int
+}
+
+func (s *statusWriter) WriteHeader(c int) {
+	s.code = c
+	s.ResponseWriter.WriteHeader(c)
+}
+
+func (s *statusWriter) Write(b []byte) (int, error) {
+	if s.code == 0 {
+		s.code = http.StatusOK
+	}
+	return s.ResponseWriter.Write(b)
+}
+
+func (p *Proxy) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	id := newID()
+	w := &statusWriter{ResponseWriter: rw}
 	w.Header().Set("X-Proxy-Request-Id", id)
 	p.M.Requests.Add(1)
+	endpoint, status, calls := "other", "BYPASS", 0
+	if strings.HasPrefix(r.URL.Path, "/v2/aggs/ticker/") {
+		endpoint = "aggs"
+	}
+	defer func() {
+		code := w.code
+		if code == 0 {
+			code = http.StatusOK
+		}
+		if code >= 400 && status != "BYPASS" {
+			status = "ERROR"
+		}
+		p.o.Telemetry.Request(endpoint, status, code, time.Since(start))
+		if code >= 400 {
+			p.o.Telemetry.Error(errorType(code))
+		}
+		p.o.Log.Info("request", "id", id, "path", r.URL.Path, "cache", status, "upstream_calls", calls,
+			"latency_ms", time.Since(start).Milliseconds())
+	}()
 	if r.Method != http.MethodGet {
 		http.Error(w, `{"status":"ERROR","error":"method not allowed"}`, http.StatusMethodNotAllowed)
 		return
@@ -120,17 +163,28 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	q.Del("apiKey")
 	r.Header.Del("Authorization")
 
-	status, calls := "BYPASS", 0
 	if m := aggRe.FindStringSubmatch(r.URL.Path); m != nil {
 		status, calls = p.serveAggs(w, r, q, m)
-	} else if strings.HasPrefix(r.URL.Path, "/v2/aggs/ticker/") {
+	} else if endpoint == "aggs" {
 		jsonErr(w, 400, "malformed aggregates path") // includes tickers with encoded slashes
 		status = "ERROR"
 	} else {
 		calls = p.bypass(w, r, q)
 	}
-	p.o.Log.Info("request", "id", id, "path", r.URL.Path, "cache", status, "upstream_calls", calls,
-		"latency_ms", time.Since(start).Milliseconds())
+}
+
+// errorType classifies an error status sent to the client.
+func errorType(code int) string {
+	switch {
+	case code == 429:
+		return "rate_limited"
+	case code == 502 || code == 503 || code == 504:
+		return "upstream_unavailable"
+	case code == 400 || code == 401 || code == 405:
+		return "client_error"
+	default:
+		return "upstream_error" // 403, 404, 5xx passed through from Polygon
+	}
 }
 
 func (p *Proxy) bypass(w http.ResponseWriter, r *http.Request, q url.Values) int {
@@ -312,6 +366,7 @@ func (p *Proxy) fill(ctx context.Context, series, ticker, mult, timespan, adjust
 		b, rerr := p.o.Store.Read(g)
 		if rerr != nil {
 			p.M.CorruptSegments.Add(1)
+			p.o.Telemetry.Error("corrupt_segment")
 			p.o.Log.Warn("corrupt segment dropped", "segment", g.ID)
 			segs = removeSeg(segs, g)
 			continue
@@ -333,12 +388,14 @@ func (p *Proxy) fill(ctx context.Context, series, ticker, mult, timespan, adjust
 		// FR-STO-6: never evict from the write path; over the hard cap the answer is served uncached.
 		if p.o.MaxBytes > 0 && p.o.Store.Size()+int64(len(fetched))*64+2048 > p.o.MaxBytes {
 			p.M.WriteSkipped.Add(1)
+			p.o.Telemetry.Error("write_skipped")
 			skipped = true
 			bars = append(bars, fetched...)
 			continue
 		}
 		if _, serr := p.o.Store.Add(series, ticker, adjusted, timespan, gp.From, gp.To, fetched); serr != nil {
-			p.M.WriteSkipped.Add(1) // FR-STO-7: never fail the client because of a write error
+			p.M.WriteSkipped.Add(1)
+			p.o.Telemetry.Error("write_failed") // FR-STO-7: never fail the client because of a write error
 			p.o.Log.Warn("cache write skipped", "error", serr.Error())
 		}
 		bars = append(bars, fetched...)

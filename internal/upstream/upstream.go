@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"golang.org/x/time/rate"
+
+	"github.com/larytet/polygon/internal/telemetry"
 )
 
 // Response is a raw upstream answer.
@@ -44,6 +46,7 @@ type Options struct {
 	BackoffBase time.Duration
 	HTTP        *http.Client
 	CallLog     func(path string, status int, d time.Duration)
+	Telemetry   *telemetry.Telemetry
 }
 
 type Client struct {
@@ -56,6 +59,9 @@ type Client struct {
 func New(o Options) *Client {
 	if o.HTTP == nil {
 		o.HTTP = &http.Client{Timeout: 60 * time.Second}
+	}
+	if o.Telemetry == nil {
+		o.Telemetry = telemetry.Noop()
 	}
 	if o.BackoffBase == 0 {
 		o.BackoffBase = 500 * time.Millisecond
@@ -83,6 +89,7 @@ func (c *Client) Get(ctx context.Context, path string, q url.Values) (*Response,
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
+			c.o.Telemetry.Error("rate_wait_timeout")
 			return nil, ErrRateWait
 		}
 		resp, err := c.once(ctx, path, q)
@@ -93,12 +100,19 @@ func (c *Client) Get(ctx context.Context, path string, q url.Values) (*Response,
 		if err == nil {
 			last = resp
 		}
+		reason := "5xx"
+		if err != nil {
+			reason = "network"
+		} else if resp.Status == 429 {
+			reason = "429"
+		}
 		if attempt >= c.o.MaxRetries {
 			if last != nil {
 				return last, nil
 			}
 			return nil, fmt.Errorf("upstream request failed: %s", c.scrub(err))
 		}
+		c.o.Telemetry.Retry(reason)
 		wait := c.o.BackoffBase << uint(attempt)
 		wait += time.Duration(rand.Int63n(int64(wait)/2 + 1))
 		if resp != nil && resp.Status == 429 {
@@ -128,10 +142,12 @@ func (c *Client) once(ctx context.Context, path string, q url.Values) (*Response
 	start := time.Now()
 	resp, err := c.o.HTTP.Do(req)
 	if err != nil {
+		c.o.Telemetry.Upstream(endpointClass(path), 0, time.Since(start))
 		return nil, err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
+	c.o.Telemetry.Upstream(endpointClass(path), resp.StatusCode, time.Since(start))
 	if c.o.CallLog != nil {
 		c.o.CallLog(path, resp.StatusCode, time.Since(start))
 	}
@@ -156,4 +172,11 @@ func cloneWithout(q url.Values, drop string) url.Values {
 		}
 	}
 	return out
+}
+
+func endpointClass(path string) string {
+	if strings.HasPrefix(path, "/v2/aggs/") {
+		return "aggs"
+	}
+	return "other"
 }
