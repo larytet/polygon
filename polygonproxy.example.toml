@@ -37,3 +37,8 @@ enabled = false
 endpoint = "http://otel-collector:4318"   # OTLP/HTTP base URL
 service_name = "polygonproxy"
 metrics_interval_seconds = 15
+
+[ui]                            # web console at http://<admin_listen>/ui/ (admin_token required)
+allow_edit = false              # true lets the console save this file; takes effect after a restart
+allow_restart = false           # true shows "Restart now" (the process exits with code 3; systemd Restart=on-failure starts it)
+sample_interval = "10s"          # chart sampling interval, at least 1s; the console keeps one hour

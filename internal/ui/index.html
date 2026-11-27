@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>polygonproxy console</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f3f5f9; --surface:#ffffff; --surface-2:#eaeef5; --line:#d5dbe6; --fg:#141a26; --muted:#566175;
+  --accent:#2757d8; --accent-ink:#ffffff; --accent-soft:#e3ebfd;
+  --good:#1a7f4b; --warn:#9a5b00; --bad:#c0342b; --good-soft:#dff3e8; --warn-soft:#fbefd6; --bad-soft:#fbe3e0;
+  --c1:#2757d8; --c2:#0e8f86; --c3:#7a4fd6; --c4:#d9731a; --c5:#7b8799;
+  --sans:system-ui,-apple-system,"Segoe UI",sans-serif; --mono:ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  color-scheme:dark;
+  --bg:#0e131c; --surface:#151b27; --surface-2:#1d2533; --line:#2a3446; --fg:#e6eaf2; --muted:#97a3b6;
+  --accent:#7aa2ff; --accent-ink:#0b1220; --accent-soft:#1c2a4a;
+  --good:#52c88a; --warn:#e0a23a; --bad:#ff7a70; --good-soft:#143323; --warn-soft:#3a2a0e; --bad-soft:#3d1a17;
+  --c1:#7aa2ff; --c2:#4fd1c5; --c3:#b394ff; --c4:#ffa04d; --c5:#8c98ab}}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0e131c; --surface:#151b27; --surface-2:#1d2533; --line:#2a3446; --fg:#e6eaf2; --muted:#97a3b6;
+  --accent:#7aa2ff; --accent-ink:#0b1220; --accent-soft:#1c2a4a;
+  --good:#52c88a; --warn:#e0a23a; --bad:#ff7a70; --good-soft:#143323; --warn-soft:#3a2a0e; --bad-soft:#3d1a17;
+  --c1:#7aa2ff; --c2:#4fd1c5; --c3:#b394ff; --c4:#ffa04d; --c5:#8c98ab}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 var(--sans);margin:0;padding:0 16px 96px}
+.wrap{max-width:1180px;margin:0 auto}
+code,.mono{font-family:var(--mono)}
+button{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.val:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header.top{position:sticky;top:0;z-index:20;margin:0 -16px;padding:12px 16px 0;background:var(--surface);border-bottom:1px solid var(--line)}
+.head{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;max-width:1180px;margin:0 auto}
+.brand{display:flex;align-items:baseline;gap:12px;min-width:0}
+.brand h1{font-size:18px;margin:0;font-weight:600}
+.brand .host{font:12.5px var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;padding:2px 9px;border-radius:99px;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.pill i{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+.pill.good{background:var(--good-soft);color:var(--good)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.acc{background:var(--accent-soft);color:var(--accent)}
+.tabs{display:flex;gap:2px;max-width:1180px;margin:10px auto 0;overflow-x:auto}
+.tabs button{background:none;border:0;border-bottom:2.5px solid transparent;padding:8px 14px 9px;color:var(--muted);cursor:pointer;font-weight:500;white-space:nowrap;display:flex;gap:7px;align-items:center}
+.tabs button:hover{color:var(--fg)}
+.tabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+.badge{font-size:11px;background:var(--accent);color:var(--accent-ink);border-radius:99px;padding:0 6px;min-width:18px;text-align:center}
+main{max-width:1180px;margin:22px auto 0;display:flex;flex-direction:column;gap:20px}
+.panel{display:flex;flex-direction:column;gap:20px}
+.banner{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:8px;background:var(--warn-soft);border:1px solid var(--warn)}
+.banner.bad{background:var(--bad-soft);border-color:var(--bad)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:5px 12px;cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+section.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;min-width:0}
+section.card>h2,.ch h3{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:0 0 12px;font-weight:600}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+@media (max-width:760px){.row2{grid-template-columns:minmax(0,1fr)}}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:0}
+.kv dt{color:var(--muted)}.kv dd{margin:0;font:13px var(--mono);overflow-wrap:anywhere}
+.sumrow{display:flex;flex-wrap:wrap;gap:8px 28px}
+.sum{display:flex;flex-direction:column;gap:2px;min-width:110px}
+.sum .l{font-size:12px;color:var(--muted)}.sum .v{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}.sum .s{font-size:12px;color:var(--muted)}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:6px 14px 6px 0;border-bottom:1.5px solid var(--line);white-space:nowrap}
+td{padding:8px 14px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+td.num,th.num{text-align:right}
+tr:last-child td{border-bottom:0}
+.bar{height:10px;background:var(--surface-2);border-radius:5px;position:relative;min-width:120px}
+.bar>span{display:block;height:100%;border-radius:5px;background:var(--accent)}
+.bar.warn>span{background:var(--c4)}.bar.bad>span{background:var(--bad)}
+.bar>em{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--fg);opacity:.55}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+.empty{color:var(--muted);padding:6px 0}
+.ch{min-width:0}.ch header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;margin-bottom:6px}
+.ch h3{margin:0}.ch .now{font:500 13px var(--mono)}
+.plot{width:100%;height:180px}
+.plot svg{display:block;width:100%;height:100%}
+.plot text{font:11px var(--sans);fill:var(--muted)}
+.plot .grid{stroke:var(--line);stroke-width:1}
+.plot .refl{stroke:var(--fg);stroke-opacity:.5;stroke-dasharray:4 4;stroke-width:1.2}
+.plot path.ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.s1{stroke:var(--c1)}.s2{stroke:var(--c2)}.s3{stroke:var(--c3)}.s4{stroke:var(--c4)}.s5{stroke:var(--c5)}
+.range{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.range button{border:0;background:var(--surface);padding:3px 11px;cursor:pointer;color:var(--muted);font-size:12.5px}
+.range button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.tools{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+h3.sec{font:500 13px var(--mono);margin:14px 0 4px}
+.field{display:grid;grid-template-columns:minmax(150px,230px) minmax(0,1fr) auto;gap:4px 18px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.field .k{font:500 13px var(--mono);overflow-wrap:anywhere;display:flex;align-items:center;gap:7px;padding-top:4px}
+.field .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
+.field .help{grid-column:2;font-size:12.5px;color:var(--muted);max-width:68ch}
+.val{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-height:30px;padding:3px 10px;border:1px solid transparent;border-radius:6px;background:var(--surface-2);cursor:text;font:13px var(--mono);text-align:left;overflow-wrap:anywhere}
+.val:hover{border-color:var(--accent)}
+.val.ro{cursor:default}.val.ro:hover{border-color:transparent}
+.val.isdef{color:var(--muted);font-style:italic}
+.edit{display:flex;flex-direction:column;gap:4px;min-width:0}
+.edit input{font:13px var(--mono);padding:5px 9px;border:1.5px solid var(--accent);border-radius:6px;background:var(--surface);color:var(--fg);width:100%;max-width:560px}
+.edit .err{color:var(--bad);font-size:12.5px}
+.sw{position:relative;width:40px;height:22px;border-radius:99px;border:0;background:var(--line);cursor:pointer;padding:0;margin-top:3px;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--surface);transition:transform .12s}
+.sw[aria-checked="true"]{background:var(--accent)}.sw[aria-checked="true"]::after{transform:translateX(18px)}
+.sw:disabled{opacity:.5;cursor:not-allowed}
+.swrow{display:flex;gap:10px;align-items:center}.swrow span{font:13px var(--mono)}
+.was{font-size:12px;color:var(--muted);white-space:nowrap}
+.was button{border:0;background:none;color:var(--accent);cursor:pointer;padding:0 0 0 6px;font-size:12px}
+@media (max-width:640px){.field{grid-template-columns:minmax(0,1fr)}.field .help{grid-column:1}}
+.savebar{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--surface);border-top:1px solid var(--line);padding:10px 16px}
+.savebar .in{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+.diff{font:12.5px/1.55 var(--mono);margin:0;padding:8px 0;overflow-x:auto;background:var(--surface-2);border-radius:8px}
+.diff div{padding:0 14px;white-space:pre}
+.diff .add{background:var(--good-soft);color:var(--good)}.diff .del{background:var(--bad-soft);color:var(--bad)}.diff .ctx{color:var(--muted)}
+#raw{font:13px/1.6 var(--mono);padding:10px 14px;border:1px solid var(--line);border-radius:8px;resize:vertical;background:var(--surface);color:var(--fg);height:480px;width:100%;white-space:pre;overflow:auto;tab-size:4}
+.toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:8px;font-size:13px;z-index:40}
+.lock{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--bg) 88%,transparent);display:flex;align-items:center;justify-content:center;padding:16px}
+.lock form{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:22px 24px;max-width:380px;width:100%;display:flex;flex-direction:column;gap:12px}
+.lock h2{margin:0;font-size:17px}.lock p{margin:0;color:var(--muted)}
+.lock input{font:14px var(--mono);padding:7px 10px;border:1.5px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
+.lock .err{color:var(--bad);min-height:1.2em;font-size:13px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="head">
+    <div class="brand"><h1>polygonproxy</h1><span class="host" id="host"></span></div>
+    <div class="meta">
+      <span class="pill" id="statepill" data-testid="state-pill"><i></i><span id="statetext">Connecting…</span></span>
+      <span class="pill" id="editpill" hidden></span>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" data-tab="overview" aria-selected="true" id="tab-overview">Overview</button>
+    <button role="tab" data-tab="performance" aria-selected="false" id="tab-performance">Performance</button>
+    <button role="tab" data-tab="cache" aria-selected="false" id="tab-cache">Cache</button>
+    <button role="tab" data-tab="configuration" aria-selected="false" id="tab-configuration">Configuration <span class="badge" id="cfgbadge" hidden>0</span></button>
+    <button role="tab" data-tab="raw" aria-selected="false" id="tab-raw">config.toml</button>
+  </nav>
+</header>
+
+<div class="wrap"><main>
+  <div id="restartbanner" class="banner" hidden data-testid="restart-banner">
+    <span><b>The config file was saved after the last start.</b> Restart to apply it.</span>
+    <button class="btn primary" id="restartbtn" type="button" hidden>Restart now</button>
+  </div>
+  <div class="banner bad" id="apierr" hidden role="alert"></div>
+
+  <div class="panel" id="p-overview" role="tabpanel">
+    <section class="card"><h2>Traffic since start</h2>
+      <div class="sumrow">
+        <div class="sum"><span class="l">Requests</span><span class="v" id="o-req" data-testid="o-req">–</span><span class="s">answered to clients</span></div>
+        <div class="sum"><span class="l">Cache hit ratio</span><span class="v" id="o-ratio" data-testid="o-ratio">–</span><span class="s" id="o-ratio-sub"></span></div>
+        <div class="sum"><span class="l">Upstream calls</span><span class="v" id="o-up" data-testid="o-up">–</span><span class="s" id="o-up-sub"></span></div>
+        <div class="sum"><span class="l">Errors</span><span class="v" id="o-err" data-testid="o-err">–</span><span class="s" id="o-err-sub"></span></div>
+        <div class="sum"><span class="l">Cache</span><span class="v" id="o-cache" data-testid="o-cache">–</span><span class="s" id="o-cache-sub"></span></div>
+        <div class="sum"><span class="l">Uptime</span><span class="v" id="o-up-time">–</span><span class="s" id="o-version"></span></div>
+      </div>
+    </section>
+    <div class="row2">
+      <section class="card"><h2>Answers by cache result</h2><div id="results" data-testid="results"></div></section>
+      <section class="card"><h2>Errors by type</h2><div id="errors" data-testid="errors"></div></section>
+    </div>
+    <div class="row2">
+      <section class="card"><h2>Polygon rate limit</h2><dl class="kv" id="ratelimit"></dl></section>
+      <section class="card"><h2>Process</h2><dl class="kv" id="process"></dl></section>
+    </div>
+  </div>
+
+  <div class="panel" id="p-performance" role="tabpanel" hidden>
+    <div class="tools"><span class="mono" style="color:var(--muted)" id="perfnote"></span>
+      <span class="range" role="group" aria-label="Range"><button data-range="5m" aria-pressed="false">5 min</button><button data-range="15m" aria-pressed="true">15 min</button><button data-range="1h" aria-pressed="false">1 hour</button></span></div>
+    <div class="row2">
+      <section class="card ch" id="c-req"></section>
+      <section class="card ch" id="c-lat"></section>
+      <section class="card ch" id="c-hit"></section>
+      <section class="card ch" id="c-up"></section>
+      <section class="card ch" id="c-upms"></section>
+      <section class="card ch" id="c-err"></section>
+    </div>
+  </div>
+
+  <div class="panel" id="p-cache" role="tabpanel" hidden>
+    <section class="card"><h2>Cache usage</h2>
+      <div class="sumrow">
+        <div class="sum"><span class="l">Used</span><span class="v" id="k-used" data-testid="k-used">–</span><span class="s" id="k-used-sub"></span></div>
+        <div class="sum"><span class="l">Segments</span><span class="v" id="k-seg" data-testid="k-seg">–</span><span class="s" id="k-series"></span></div>
+        <div class="sum"><span class="l">Evicted</span><span class="v" id="k-ev" data-testid="k-ev">–</span><span class="s" id="k-ev-sub"></span></div>
+        <div class="sum"><span class="l">Disk free</span><span class="v" id="k-disk">–</span><span class="s" id="k-disk-sub"></span></div>
+      </div>
+      <div style="margin-top:14px"><div class="bar" id="k-bar" data-testid="k-bar"></div>
+        <div class="legend"><span><i style="background:var(--accent)"></i>used</span><span><i style="background:var(--fg);opacity:.55"></i>low and soft watermark: the evictor starts above soft and stops at low</span></div></div>
+    </section>
+    <div class="row2">
+      <section class="card"><h2>By timespan</h2><div id="timespans" data-testid="timespans"></div></section>
+      <section class="card ch" id="c-cachebytes"></section>
+    </div>
+    <section class="card ch" id="c-evict"></section>
+    <section class="card"><h2>Largest series</h2><div class="tw" id="series" data-testid="series"></div></section>
+  </div>
+
+  <div class="panel" id="p-configuration" role="tabpanel" hidden>
+    <section class="card" id="cfgform" data-testid="cfgform"></section>
+  </div>
+
+  <div class="panel" id="p-raw" role="tabpanel" hidden>
+    <section class="card"><h2>config.toml</h2>
+      <p style="color:var(--muted);margin:0 0 10px">The same text as the form: an edit in one shows in the other. Secrets are shown as <code>***</code>; leave them as they are to keep the stored value.</p>
+      <textarea id="raw" spellcheck="false" data-testid="raw"></textarea>
+    </section>
+  </div>
+</main></div>
+
+<div class="savebar" id="savebar" hidden>
+  <div class="in">
+    <span id="savemsg" data-testid="savemsg"></span>
+    <span style="display:flex;gap:8px"><button class="btn" id="difbtn" type="button">Review changes</button><button class="btn" id="discardbtn" type="button">Discard</button><button class="btn primary" id="savebtn" type="button" data-testid="save">Save config</button></span>
+  </div>
+</div>
+<div class="wrap" id="diffwrap" hidden><section class="card" style="margin-top:20px"><h2>Changes</h2><pre class="diff" id="diff" data-testid="diff"></pre></section></div>
+<div class="toast" id="toast" hidden></div>
+<div class="lock" id="lock" hidden><form id="lockform"><h2>Admin token</h2><p>Enter <code>server.admin_token</code> to open the console.</p><input id="token" type="password" autocomplete="off" aria-label="Admin token" data-testid="token"><div class="err" id="lockerr"></div><button class="btn primary" type="submit">Open</button></form></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+}
+const state = { tab: "overview", range: "15m", status: null, metrics: null, cfg: null, text: "", base: "", token: "", polls: [] };
+try { state.token = sessionStorage.getItem("pp-token") || ""; } catch (e) {}
+
+// ---------- formatting
+const nf = new Intl.NumberFormat("en-US");
+function bytes(n) { if (n == null) return "–"; const u = ["B","KiB","MiB","GiB","TiB"]; let i = 0, x = Math.abs(n); while (x >= 1024 && i < 4) { x /= 1024; i++; } return (n < 0 ? "-" : "") + (i ? x.toFixed(x < 10 ? 2 : 1) : x) + " " + u[i]; }
+function pct(x) { return x == null ? "–" : Number((x * 100).toFixed(1)) + "%"; }
+function dur(s) { s = Math.round(s); if (s < 60) return s + "s"; if (s < 3600) return Math.floor(s/60) + "m " + (s%60) + "s"; if (s < 86400) return Math.floor(s/3600) + "h " + Math.floor(s%3600/60) + "m"; return Math.floor(s/86400) + "d " + Math.floor(s%86400/3600) + "h"; }
+function ago(ms) { if (!ms) return "–"; const s = (Date.now() - ms) / 1000; return s < 5 ? "just now" : dur(s) + " ago"; }
+function num(x) { return x == null ? "–" : nf.format(x); }
+
+// ---------- API
+async function api(path, opts) {
+  opts = opts || {};
+  const headers = { Authorization: "Bearer " + state.token };
+  if (opts.method && opts.method !== "GET") headers["X-Requested-With"] = "polygonproxy-ui";
+  if (opts.body) headers["Content-Type"] = "application/json";
+  const r = await fetch("/ui/api/" + path, { method: opts.method || "GET", headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  let body = null; try { body = await r.json(); } catch (e) {}
+  if (r.status === 401 || (r.status === 403 && !body)) { showLock("Missing or wrong token"); throw new Error("auth"); }
+  if (!r.ok) { const err = new Error((body && body.error) || ("HTTP " + r.status)); err.status = r.status; throw err; }
+  return body;
+}
+function showLock(msg) { $("lockerr").textContent = msg || ""; $("lock").hidden = false; $("token").focus(); }
+$("lockform").addEventListener("submit", async e => {
+  e.preventDefault(); state.token = $("token").value;
+  try { await api("status"); try { sessionStorage.setItem("pp-token", state.token); } catch (x) {} $("lock").hidden = true; start(); } catch (x) { if (x.message !== "auth") $("lockerr").textContent = x.message; }
+});
+function apiError(e) { if (e.message === "auth") return; const b = $("apierr"); b.textContent = "Cannot reach the proxy: " + e.message; b.hidden = false; $("statepill").className = "pill bad"; $("statetext").textContent = "Unreachable"; }
+
+// ---------- tabs
+function selectTab(name) {
+  state.tab = name;
+  for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-selected", String(b.dataset.tab === name));
+  for (const p of document.querySelectorAll(".panel")) p.hidden = p.id !== "p-" + name;
+  location.hash = name; if (state.cfg && name === "configuration") renderCfg(); refresh();
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => selectTab(b.dataset.tab)));
+document.querySelectorAll(".range button").forEach(b => b.addEventListener("click", () => {
+  state.range = b.dataset.range;
+  document.querySelectorAll(".range button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  refresh();
+}));
+
+// ---------- overview and cache
+function barEl(used, limit, marks) {
+  const frac = limit ? Math.min(1, used / limit) : 0;
+  const bar = h("div", { class: "bar" + (frac > 0.95 ? " bad" : frac > 0.8 ? " warn" : "") }, h("span", { style: "width:" + (frac * 100).toFixed(1) + "%" }));
+  for (const m of marks || []) bar.append(h("em", { style: "left:" + Math.min(100, m / limit * 100).toFixed(1) + "%" }));
+  return bar;
+}
+function rows(into, entries, total) {
+  into.replaceChildren();
+  if (!entries.length) { into.append(h("div", { class: "empty" }, "Nothing yet")); return; }
+  const t = h("table");
+  for (const [k, v, sub] of entries) t.append(h("tr", {}, h("td", { class: "mono" }, k), h("td", { class: "num" }, num(v)), h("td", { style: "width:45%" }, total ? barEl(v, total) : null), sub ? h("td", {}, sub) : null));
+  into.append(t);
+}
+function renderStatus() {
+  const s = state.status; if (!s) return;
+  const c = s.counters, k = s.cache, p = s.process;
+  $("host").textContent = p.host + " · " + p.listen + " → " + p.base_url;
+  $("statepill").className = "pill good"; $("statetext").textContent = "Running"; $("apierr").hidden = true;
+  const ep = $("editpill"); ep.hidden = false; ep.className = "pill " + (p.allow_edit ? "warn" : "acc"); ep.textContent = p.allow_edit ? "Editing enabled" : "Read-only";
+  const served = c.hit + c.partial + c.miss;
+  $("o-req").textContent = num(c.requests);
+  $("o-ratio").textContent = served ? pct(c.hit / served) : "–";
+  $("o-ratio-sub").textContent = served ? num(c.hit) + " hit · " + num(c.partial) + " partial · " + num(c.miss) + " miss" : "no cacheable requests yet";
+  $("o-up").textContent = num(c.upstream_calls);
+  $("o-up-sub").textContent = num(c.upstream_failed) + " failed · " + num(c.retries) + " retries";
+  const errs = Object.values(c.errors || {}).reduce((a, b) => a + b, 0);
+  $("o-err").textContent = num(errs); $("o-err-sub").textContent = num(c.corrupt_segments) + " corrupt segments";
+  $("o-cache").textContent = bytes(k.bytes); $("o-cache-sub").textContent = "of " + bytes(k.limit_bytes) + " (" + pct(k.bytes / k.limit_bytes) + ")";
+  $("o-up-time").textContent = dur(p.uptime_s); $("o-version").textContent = "version " + p.version;
+  rows($("results"), [["HIT", c.hit], ["PARTIAL", c.partial], ["MISS", c.miss], ["BYPASS", c.bypass]], Math.max(1, c.hit + c.partial + c.miss + c.bypass));
+  const e = Object.entries(c.errors || {}).sort((a, b) => b[1] - a[1]); if (c.write_skipped) e.push(["write_skipped (cache full)", c.write_skipped]);
+  rows($("errors"), e, Math.max(1, ...e.map(x => x[1])));
+  const rl = s.rate_limit; $("ratelimit").replaceChildren(
+    h("dt", {}, "calls per second"), h("dd", {}, rl.calls_per_second), h("dt", {}, "burst"), h("dd", {}, rl.burst),
+    h("dt", {}, "concurrency"), h("dd", {}, rl.concurrency), h("dt", {}, "max retries"), h("dd", {}, rl.max_retries));
+  $("process").replaceChildren(
+    h("dt", {}, "version"), h("dd", {}, p.version), h("dt", {}, "started"), h("dd", {}, new Date(p.started_ms).toLocaleString()),
+    h("dt", {}, "client listener"), h("dd", {}, p.listen), h("dt", {}, "upstream"), h("dd", {}, p.base_url));
+  // cache tab
+  $("k-used").textContent = bytes(k.bytes); $("k-used-sub").textContent = pct(k.bytes / k.limit_bytes) + " of " + bytes(k.limit_bytes);
+  $("k-seg").textContent = num(k.segments); $("k-series").textContent = num(k.series) + " series";
+  $("k-ev").textContent = num(k.evicted_files) + " files"; $("k-ev-sub").textContent = bytes(k.evicted_bytes) + " · wakes every " + k.evict_interval_s + "s";
+  $("k-disk").textContent = bytes(k.disk_free); $("k-disk-sub").textContent = "of " + bytes(k.disk_total) + ", keep " + bytes(k.min_free_disk) + " free";
+  $("k-bar").replaceChildren(...barEl(k.bytes, k.limit_bytes, [k.low_bytes, k.soft_bytes]).childNodes);
+  $("k-bar").className = barEl(k.bytes, k.limit_bytes).className;
+  const ts = Object.entries(k.by_timespan || {}).sort((a, b) => b[1] - a[1]);
+  const tt = $("timespans"); tt.replaceChildren();
+  if (!ts.length) tt.append(h("div", { class: "empty" }, "Nothing cached yet"));
+  else { const t = h("table"); for (const [n, v] of ts) t.append(h("tr", {}, h("td", { class: "mono" }, n), h("td", { class: "num" }, bytes(v)), h("td", { style: "width:45%" }, barEl(v, k.bytes)))); tt.append(t); }
+  const sd = $("series"); sd.replaceChildren();
+  if (!s.top_series.length) sd.append(h("div", { class: "empty" }, "Nothing cached yet"));
+  else {
+    const t = h("table", {}, h("tr", {}, ...["Series", "Segments", "Size", "From", "To", "Hits", "Last access"].map((x, i) => h("th", { class: i === 1 || i === 2 || i === 5 ? "num" : "" }, x))));
+    for (const r of s.top_series) t.append(h("tr", {}, h("td", { class: "mono" }, r.series + (r.pinned ? " 📌" : "")), h("td", { class: "num" }, r.segments), h("td", { class: "num" }, bytes(r.bytes)), h("td", {}, r.from), h("td", {}, r.to), h("td", { class: "num" }, num(r.hits)), h("td", {}, ago(r.last_access_ms))));
+    sd.append(t);
+  }
+}
+
+// ---------- charts
+function lineChart(el, title, series, samples, opt) {
+  opt = opt || {};
+  const W = 520, H = 180, L = 46, R = 8, T = 8, B = 20;
+  const pts = samples.filter(s => s.t);
+  const vals = [];
+  for (const sr of series) for (const s of pts) { const v = sr.get(s); if (v != null) vals.push(v); }
+  if (opt.ref != null) vals.push(opt.ref);
+  const last = pts[pts.length - 1];
+  const nowTxt = last ? series.map(sr => { const v = sr.get(last); return (series.length > 1 ? sr.name + " " : "") + (v == null ? "–" : (opt.fmt || (x => x.toFixed(1)))(v)); }).join(" · ") : "–";
+  el.replaceChildren(h("header", {}, h("h3", {}, title), h("span", { class: "now", "data-testid": "now" }, nowTxt)));
+  const plot = h("div", { class: "plot" }); el.append(plot);
+  if (pts.length < 2 || !vals.length) { plot.append(h("div", { class: "empty" }, "Collecting samples…")); return; }
+  let max = Math.max(opt.min1 || 0, ...vals); if (opt.max != null) max = opt.max; if (max <= 0) max = 1;
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t || t0 + 1;
+  const x = t => L + (t - t0) / (t1 - t0 || 1) * (W - L - R), y = v => T + (1 - v / max) * (H - T - B);
+  const ns = "http://www.w3.org/2000/svg", mk = (n, a) => { const e = document.createElementNS(ns, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  const svg = mk("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img", "aria-label": title });
+  for (let i = 0; i <= 4; i++) {
+    const v = max * i / 4, yy = y(v);
+    svg.append(mk("line", { class: "grid", x1: L, x2: W - R, y1: yy, y2: yy }));
+    const tx = mk("text", { x: L - 6, y: yy + 4, "text-anchor": "end" }); tx.textContent = (opt.axis || (q => q >= 100 ? Math.round(q) : q.toFixed(1)))(v); svg.append(tx);
+  }
+  if (opt.ref != null) { svg.append(mk("line", { class: "refl", x1: L, x2: W - R, y1: y(opt.ref), y2: y(opt.ref) })); const t = mk("text", { x: W - R, y: y(opt.ref) - 4, "text-anchor": "end" }); t.textContent = opt.refLabel || ""; svg.append(t); }
+  for (const r of opt.refs || []) { svg.append(mk("line", { class: "refl", x1: L, x2: W - R, y1: y(r.v), y2: y(r.v) })); const t = mk("text", { x: W - R, y: y(r.v) - 4, "text-anchor": "end" }); t.textContent = r.label; svg.append(t); }
+  const tl = mk("text", { x: L, y: H - 4 }); tl.textContent = new Date(t0).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); svg.append(tl);
+  const tr = mk("text", { x: W - R, y: H - 4, "text-anchor": "end" }); tr.textContent = new Date(t1).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); svg.append(tr);
+  series.forEach((sr, i) => {
+    let d = "", pen = false;
+    for (const s of pts) { const v = sr.get(s); if (v == null) { pen = false; continue; } d += (pen ? "L" : "M") + x(s.t).toFixed(1) + " " + y(v).toFixed(1); pen = true; }
+    svg.append(mk("path", { class: "ln s" + (sr.c || i + 1), d }));
+  });
+  plot.append(svg);
+  if (series.length > 1) el.append(h("div", { class: "legend" }, series.map((sr, i) => h("span", {}, h("i", { style: "background:var(--c" + (sr.c || i + 1) + ")" }), sr.name))));
+}
+function renderMetrics() {
+  const m = state.metrics, s = state.status; if (!m) return;
+  const smp = m.samples;
+  $("perfnote").textContent = "sampled every " + m.step_s + " s";
+  const rl = s ? s.rate_limit.calls_per_second : null;
+  lineChart($("c-req"), "Client requests per second", [{ name: "requests", get: x => x.req_rate }], smp, { fmt: v => v.toFixed(2) + "/s" });
+  lineChart($("c-lat"), "Answer latency (ms, bucket upper bound)", [{ name: "p50", get: x => x.p50_ms }, { name: "p95", get: x => x.p95_ms, c: 4 }], smp, { fmt: v => Math.round(v) + " ms" });
+  lineChart($("c-hit"), "Cache hit ratio", [{ name: "hit", get: x => x.hit_ratio == null ? null : x.hit_ratio * 100, c: 2 }], smp, { fmt: v => v.toFixed(0) + "%", max: 100, axis: v => Math.round(v) + "%" });
+  lineChart($("c-up"), "Polygon calls per second", [{ name: "calls", get: x => x.up_rate }, { name: "failed", get: x => x.up_fail_rate, c: 4 }], smp, { fmt: v => v.toFixed(2) + "/s", ref: rl, refLabel: rl ? "limit " + rl + "/s" : "", min1: 1 });
+  lineChart($("c-upms"), "Polygon call duration (mean, ms)", [{ name: "duration", get: x => x.up_ms == null || x.up_ms === 0 ? null : x.up_ms, c: 3 }], smp, { fmt: v => Math.round(v) + " ms" });
+  lineChart($("c-err"), "Errors per second", [{ name: "errors", get: x => x.err_rate, c: 4 }], smp, { fmt: v => v.toFixed(2) + "/s" });
+  const k = s && s.cache;
+  lineChart($("c-cachebytes"), "Cache size (MiB)", [{ name: "size", get: x => x.cache_bytes / 1048576 }], smp,
+    { fmt: v => v.toFixed(1) + " MiB", refs: k ? [{ v: k.soft_bytes / 1048576, label: "soft" }, { v: k.low_bytes / 1048576, label: "low" }] : [], max: k ? Math.max(k.limit_bytes / 1048576, 0.001) : null, axis: v => v >= 10 ? Math.round(v) : v.toFixed(1) });
+  lineChart($("c-evict"), "Bytes evicted per sampling interval", [{ name: "evicted", get: x => x.evict_bytes / 1024, c: 4 }], smp, { fmt: v => v.toFixed(1) + " KiB" });
+}
+
+// ---------- config text model: edit values in place and keep comments
+const SCHEMA = [
+  ["polygon", [["api_key", "secret", "", "Polygon API key. Shown masked; type a new one to replace it."], ["base_url", "string", "https://api.polygon.io", "Upstream base URL."]]],
+  ["server", [["listen", "string", "127.0.0.1:8080", "Client listener (the Polygon URLs)."], ["admin_listen", "string", "127.0.0.1:8081", "Admin listener: /metrics, /admin/*, this console."], ["admin_token", "secret", "", "Bearer token for the admin listener and this console."], ["client_token", "secret", "", "Optional token clients must send; empty means no client auth."]]],
+  ["rate_limit", [["calls_per_second", "number", 30, "Token bucket refill rate for calls to Polygon."], ["burst", "number", 30, "Token bucket size."], ["upstream_concurrency", "number", 8, "Simultaneous calls to Polygon."], ["max_retries", "number", 5, "Retries on 429, 5xx and network errors."], ["client_wait_timeout", "string", "30s", "How long a client waits for a rate-limit token."]]],
+  ["cache", [["dir", "string", "/var/lib/polygonproxy", "Cache directory (local disk, not NFS)."], ["max_bytes", "string", "50GiB", "Hard cap; writes beyond it are skipped."], ["soft_watermark", "number", 0.85, "The evictor starts above this fraction of max_bytes."], ["low_watermark", "number", 0.80, "The evictor stops at this fraction."], ["min_free_disk", "string", "20GiB", "Free disk space to keep."], ["finalize_delay", "string", "24h", "A session is stored only this long after its close."]]],
+  ["evict", [["interval", "string", "60s", "The background worker wakes up this often."], ["bytes_per_minute", "string", "1GiB", "Eviction rate limit in bytes."], ["files_per_minute", "number", 120, "Eviction rate limit in files."], ["protect_recent_days", "number", 7, "Segments read within this many days are kept."], ["max_series_evict_fraction", "number", 0.10, "At most this share of one series per cycle."], ["pin", "list", ["grouped/*", "reference/*"], "Patterns never evicted."]]],
+  ["telemetry", [["enabled", "bool", false, "Export OpenTelemetry metrics over OTLP/HTTP."], ["endpoint", "string", "", "OTLP/HTTP base URL."], ["service_name", "string", "polygonproxy", "service.name resource attribute."], ["metrics_interval_seconds", "number", 15, "Export interval."]]],
+  ["ui", [["allow_edit", "bool", false, "Let this console save the config file."], ["allow_restart", "bool", false, "Show Restart now (the process exits with code 3 for systemd Restart=on-failure)."], ["sample_interval", "string", "10s", "Chart sampling interval, at least 1s."]]],
+];
+const VAL_RE = /^(\s*)([A-Za-z_][\w]*)(\s*=\s*)("(?:[^"\\]|\\.)*"|\[[^\]]*\]|[^#\s]+)(\s*(?:#.*)?)$/;
+function findKey(lines, sec, key) {
+  let cur = "";
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^\s*\[([^\]]+)\]\s*(#.*)?$/.exec(lines[i]);
+    if (m) { cur = m[1].trim(); continue; }
+    const v = VAL_RE.exec(lines[i]);
+    if (v && cur === sec && v[2] === key) return { line: i, m: v };
+  }
+  return null;
+}
+function sectionEnd(lines, sec) {
+  let at = -1, cur = "";
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^\s*\[([^\]]+)\]\s*(#.*)?$/.exec(lines[i]);
+    if (m) { if (cur === sec) return at + 1; cur = m[1].trim(); if (cur === sec) at = i; continue; }
+    if (cur === sec && lines[i].trim() !== "") at = i;
+  }
+  return cur === sec ? at + 1 : -1;
+}
+function literal(type, v) {
+  if (type === "number" || type === "bool") return String(v);
+  if (type === "list") return "[" + v.map(x => JSON.stringify(x)).join(", ") + "]";
+  return JSON.stringify(v);
+}
+function parseLiteral(type, raw) {
+  if (raw == null) return null;
+  if (type === "string" || type === "secret") { try { return JSON.parse(raw); } catch (e) { return raw; } }
+  if (type === "number") return Number(raw);
+  if (type === "bool") return raw === "true";
+  if (type === "list") { try { return JSON.parse(raw); } catch (e) { return []; } }
+  return raw;
+}
+function getValue(text, sec, key, type) { const f = findKey(text.split("\n"), sec, key); return f ? parseLiteral(type, f.m[4]) : undefined; }
+function setValue(text, sec, key, type, value) {
+  const lines = text.split("\n"), f = findKey(lines, sec, key), lit = literal(type, value);
+  if (f) lines[f.line] = f.m[1] + f.m[2] + f.m[3] + lit + f.m[5];
+  else {
+    const at = sectionEnd(lines, sec);
+    if (at < 0) { if (lines.length && lines[lines.length - 1] !== "") lines.push(""); lines.push("[" + sec + "]", key + " = " + lit); }
+    else lines.splice(at, 0, key + " = " + lit);
+  }
+  return lines.join("\n");
+}
+function diffLines(a, b) {
+  const x = a.split("\n"), y = b.split("\n"), n = x.length, m = y.length;
+  const t = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) t[i][j] = x[i] === y[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < n && j < m) { if (x[i] === y[j]) { out.push(["ctx", x[i]]); i++; j++; } else if (t[i + 1][j] >= t[i][j + 1]) out.push(["del", x[i++]]); else out.push(["add", y[j++]]); }
+  while (i < n) out.push(["del", x[i++]]); while (j < m) out.push(["add", y[j++]]);
+  return out;
+}
+
+// ---------- configuration form
+let editing = null;
+const editable = () => state.cfg && state.cfg.allow_edit;
+function changedKeys() { return SCHEMA.flatMap(([sec, fields]) => fields.filter(([k, t]) => JSON.stringify(getValue(state.text, sec, k, t)) !== JSON.stringify(getValue(state.base, sec, k, t))).map(([k]) => sec + "." + k)); }
+function applyEdit(sec, key, type, value) { state.text = setValue(state.text, sec, key, type, value); renderCfg(); }
+function renderCfg() {
+  const root = $("cfgform"); if (!state.cfg) return; root.replaceChildren();
+  if (!editable()) root.append(h("p", { style: "color:var(--muted);margin:0 0 4px" }, "Read-only. Set ", h("code", {}, "ui.allow_edit = true"), " in the config file and restart to edit here."));
+  for (const [sec, fields] of SCHEMA) {
+    root.append(h("h3", { class: "sec" }, "[" + sec + "]"));
+    for (const [key, type, def, help] of fields) {
+      const cur = getValue(state.text, sec, key, type), base = getValue(state.base, sec, key, type);
+      const value = cur === undefined ? def : cur, changed = JSON.stringify(cur) !== JSON.stringify(base);
+      const id = sec + "." + key;
+      let ctl;
+      if (type === "bool") {
+        ctl = h("span", { class: "swrow" }, h("button", { class: "sw", type: "button", role: "switch", "aria-checked": String(!!value), "aria-label": id, "data-testid": "f-" + id, disabled: !editable(), onclick: () => applyEdit(sec, key, type, !value) }), h("span", {}, String(!!value)));
+      } else if (editing === id) {
+        const inp = h("input", { value: type === "list" ? value.join(", ") : String(value), "aria-label": id, "data-testid": "in-" + id }), err = h("div", { class: "err" });
+        const commit = async () => {
+          let v = inp.value;
+          if (type === "number") { v = Number(v); if (v === "" || Number.isNaN(v)) { err.textContent = "Enter a number"; return; } }
+          if (type === "list") v = v.split(",").map(x => x.trim()).filter(Boolean);
+          const next = setValue(state.text, sec, key, type, v);
+          try { await api("config/validate", { method: "POST", body: { text: next } }); } catch (e) { if (e.message !== "auth") err.textContent = e.message; return; }
+          editing = null; state.text = next; renderCfg();
+        };
+        inp.addEventListener("keydown", e => { if (e.key === "Enter") commit(); else if (e.key === "Escape") { editing = null; renderCfg(); } });
+        ctl = h("span", { class: "edit" }, inp, err, h("span", { style: "font-size:12px;color:var(--muted)" }, "Enter applies to the form, Esc cancels"));
+        setTimeout(() => inp.focus(), 0);
+      } else {
+        const text = type === "list" ? value.join(", ") || "(none)" : value === "" ? "(empty)" : String(value);
+        ctl = h("button", { class: "val" + (cur === undefined ? " isdef" : "") + (editable() ? "" : " ro"), type: "button", "data-testid": "f-" + id, onclick: () => { if (editable()) { editing = id; renderCfg(); } } }, text, editable() ? h("span", { style: "opacity:.6;font:11px var(--sans)" }, "edit") : null);
+      }
+      root.append(h("div", { class: "field" }, h("span", { class: "k" }, changed ? h("span", { class: "dot", title: "changed" }) : null, key),
+        ctl,
+        h("span", { class: "was" }, changed ? ["was " + (base === undefined ? "default" : String(type === "list" ? base.join(", ") : base)), h("button", { type: "button", onclick: () => { state.text = base === undefined ? state.text : setValue(state.text, sec, key, type, base); renderCfg(); } }, "revert")] : cur === undefined ? "default" : ""),
+        h("span", { class: "help" }, help)));
+    }
+  }
+  $("raw").value = state.text; $("raw").readOnly = !editable();
+  updateSavebar();
+}
+function updateSavebar() {
+  const dirty = state.text !== state.base, keys = changedKeys();
+  $("savebar").hidden = !(editable() && dirty);
+  const b = $("cfgbadge"); b.hidden = !dirty; b.textContent = Math.max(1, keys.length);
+  $("savemsg").textContent = dirty ? (keys.length ? keys.length + " change" + (keys.length > 1 ? "s" : "") + " not saved: " + keys.join(", ") : "Unsaved change to the file text") : "";
+  if (!dirty) { $("diffwrap").hidden = true; }
+  else if (!$("diffwrap").hidden) showDiff();
+}
+function showDiff() { const d = $("diff"); d.replaceChildren(...diffLines(state.base, state.text).filter(l => l[0] !== "ctx").map(l => h("div", { class: l[0] }, (l[0] === "add" ? "+ " : "- ") + l[1]))); }
+$("difbtn").addEventListener("click", () => { $("diffwrap").hidden = !$("diffwrap").hidden; if (!$("diffwrap").hidden) showDiff(); });
+$("discardbtn").addEventListener("click", () => { state.text = state.base; editing = null; renderCfg(); });
+$("raw").addEventListener("input", () => { state.text = $("raw").value; updateSavebar(); });
+$("savebtn").addEventListener("click", async () => {
+  try {
+    const r = await api("config", { method: "PUT", body: { text: state.text, etag: state.cfg.etag } });
+    state.cfg = r; state.disk = r.etag; state.base = r.text; state.text = r.text; toast("Saved. The change takes effect after a restart."); renderCfg(); renderRestart();
+  } catch (e) { if (e.message !== "auth") $("savemsg").textContent = "Not saved: " + e.message; }
+});
+function renderRestart() {
+  const c = state.cfg; if (!c) return;
+  const pending = (state.disk || c.etag) !== c.applied_etag;
+  $("restartbanner").hidden = !pending; $("restartbtn").hidden = !c.allow_restart;
+}
+$("restartbtn").addEventListener("click", async () => {
+  try { await api("restart", { method: "POST", body: {} }); toast("Restarting…"); $("statepill").className = "pill warn"; $("statetext").textContent = "Restarting"; } catch (e) { if (e.message !== "auth") $("apierr").textContent = e.message, $("apierr").hidden = false; }
+});
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; setTimeout(() => t.hidden = true, 3500); }
+async function loadConfig() {
+  try {
+    const r = await api("config"), first = !state.cfg, wasClean = state.text === state.base;
+    state.cfg = r; state.base = r.text; if (first || wasClean) state.text = r.text;
+    renderCfg(); renderRestart();
+  } catch (e) { if (e.status === 404) { state.cfg = { allow_edit: false, etag: "", applied_etag: "" }; $("cfgform").replaceChildren(h("p", {}, e.message)); } else apiError(e); }
+}
+
+// ---------- polling
+async function refresh() {
+  try {
+    state.status = await api("status"); renderStatus();
+    if (state.tab === "performance" || state.tab === "cache") { state.metrics = await api("metrics?range=" + state.range); renderMetrics(); }
+    // the etag used by Save stays the one the page loaded, so a file changed on disk is refused; only the restart banner follows the disk
+    const c = await api("config"); state.disk = c.etag; if (state.cfg) state.cfg.applied_etag = c.applied_etag; renderRestart();
+  } catch (e) { apiError(e); }
+}
+function start() {
+  if (state.started) return; state.started = true;
+  loadConfig(); refresh();
+  const every = Number(new URLSearchParams(location.search).get("refresh")) || 3;
+  setInterval(() => { if (!document.hidden && !editing) refresh(); }, every * 1000);
+}
+const initial = location.hash.slice(1); if (["overview", "performance", "cache", "configuration", "raw"].includes(initial)) { state.tab = initial; for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-selected", String(b.dataset.tab === initial)); for (const p of document.querySelectorAll(".panel")) p.hidden = p.id !== "p-" + initial; }
+if (state.token) api("status").then(() => start()).catch(e => { if (e.message !== "auth") apiError(e); }); else showLock("");
+</script>
+</body>
+</html>

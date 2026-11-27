@@ -68,5 +68,9 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"status": "OK", "ticker": parts[3], "results": res})
 	})
-	http.ListenAndServe(":9000", nil)
+	addr := os.Getenv("EMU_ADDR")
+	if addr == "" {
+		addr = ":9000"
+	}
+	http.ListenAndServe(addr, nil)
 }

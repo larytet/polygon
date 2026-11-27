@@ -14,7 +14,7 @@ Implemented:
 - OpenTelemetry metrics (OTLP/HTTP, off by default) for client requests, cache hit/miss, cache size, upstream calls and errors, plus a plain-text `/metrics` on the admin port.
 - The API key is read only from the TOML file, sent upstream in an `Authorization` header, and stripped from client requests, logs and the cache.
 
-Not yet implemented: cached reference endpoints (tickers, splits, dividends, news), grouped daily and open-close storage, split invalidation, `verify`/`warm`/`purge` commands, circuit breaker, stale-on-error, full Prometheus metrics, `next_url` paging of proxy answers (the full range is returned in one response), and the Docker Compose e2e suite. The live check against the real Polygon has not been run yet.
+Not yet implemented: cached reference endpoints (tickers, splits, dividends, news), grouped daily and open-close storage, split invalidation, `verify`/`warm`/`purge` commands, circuit breaker, stale-on-error, full Prometheus metrics, `next_url` paging of proxy answers (the full range is returned in one response).
 
 ## Run
 
@@ -36,9 +36,36 @@ go vet ./... && go test -race ./...
 
 Tests run against an in-process mock Polygon, no network or key needed.
 
+Docker Compose e2e of the proxy and the eviction: `go test -tags=e2e -count=1 -timeout 10m ./e2e/...` (needs Docker). Browser tests of the web console (Playwright, Node 20 or newer, Chrome or Chromium):
+
+```sh
+cd e2e/ui
+npm ci && npx playwright install chromium    # once; or PW_CHROME=/usr/bin/google-chrome
+npm test                                      # builds the proxy and an emulator, starts three processes, runs 16 tests in about 40 s
+```
+
 ## Layout
 
-`cmd/polygonproxy` CLI and server wiring, `internal/config` TOML, `internal/store` Parquet and index, `internal/upstream` client, `internal/proxy` handler, `internal/evict` background evictor. Specification and test plan live in `doc/` (not tracked).
+`cmd/polygonproxy` CLI and server wiring, `internal/config` TOML, `internal/store` Parquet and index, `internal/upstream` client, `internal/proxy` handler, `internal/evict` background evictor, `internal/ui` web console, `e2e/` Compose suite, `e2e/ui` browser tests. Specification and test plan live in `doc/` (not tracked).
+
+## Web console
+
+`http://<admin_listen>/ui/` (for example `http://127.0.0.1:8081/ui/`). The page asks for `server.admin_token` and sends it as a Bearer header; it follows the browser's light or dark theme and loads nothing from other sites.
+
+- **Overview**: requests, hit ratio, Polygon calls, errors, cache fill, answers by cache result, errors by type, rate limit.
+- **Performance**: requests per second, answer latency (p50, p95), hit ratio, Polygon calls per second against the limit, Polygon call duration, errors per second. Samples every 10 s, one hour kept in memory.
+- **Cache**: used against the cap with the soft and low watermarks, segments, evicted files and bytes, free disk, size by timespan, the largest series.
+- **Configuration**: every setting as a form. Click a value to edit it, Enter applies it to the form, Esc cancels. Nothing is written until **Save config**; **Review changes** shows a diff. Comments in the file are kept.
+- **config.toml**: the raw text, in sync with the form. Secrets (`api_key`, `admin_token`, `client_token`) are shown as `***` and a `***` that is left alone keeps the stored value.
+
+```toml
+[ui]
+allow_edit = false        # true: the console may save the config file (atomic write, mode kept)
+allow_restart = false     # true: "Restart now" exits with code 3; systemd Restart=on-failure starts the process again
+sample_interval = "10s"
+```
+
+A saved config takes effect after a restart; a banner shows while the file on disk differs from what the process started with. Save is refused when the file changed on disk after the page loaded it. Writes need the `X-Requested-With: polygonproxy-ui` header and a same-host `Origin`. Whoever can save the config can point `polygon.base_url` elsewhere, so keep `allow_edit` off unless you trust everyone who has the admin token. JSON API: `GET /ui/api/status`, `/ui/api/metrics?range=5m|15m|1h`, `/ui/api/config`, `POST /ui/api/config/validate`, `PUT /ui/api/config`, `POST /ui/api/restart`.
 
 ## Metrics (OpenTelemetry)
 

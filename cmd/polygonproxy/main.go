@@ -18,6 +18,7 @@ import (
 	"github.com/larytet/polygon/internal/proxy"
 	"github.com/larytet/polygon/internal/store"
 	"github.com/larytet/polygon/internal/telemetry"
+	"github.com/larytet/polygon/internal/ui"
 	"github.com/larytet/polygon/internal/upstream"
 )
 
@@ -55,14 +56,14 @@ func main() {
 	case "stats":
 		fmt.Printf("segments=%d bytes=%d\n", len(st.Snapshot()), st.Size())
 	case "serve":
-		serve(cfg, res, st, log, *listen)
+		serve(cfg, res, st, log, *listen, *cfgPath)
 	default:
 		fmt.Fprintln(os.Stderr, "unknown command", cmd)
 		os.Exit(2)
 	}
 }
 
-func serve(cfg *config.Config, res *config.Resolved, st *store.Store, log *slog.Logger, listen string) {
+func serve(cfg *config.Config, res *config.Resolved, st *store.Store, log *slog.Logger, listen, cfgPath string) {
 	tel := telemetry.New(cfg.Telemetry)
 	tel.ObserveCache(func() (int64, int, int64) { return st.Size(), len(st.Snapshot()), res.MaxBytes })
 	sig := make(chan os.Signal, 1)
@@ -106,6 +107,12 @@ func serve(cfg *config.Config, res *config.Resolved, st *store.Store, log *slog.
 			p.M.Requests.Load(), p.M.Hits.Load(), p.M.Partial.Load(), p.M.Miss.Load(), p.M.Bypass.Load(),
 			up.Calls(), st.Size(), p.M.CorruptSegments.Load(), p.M.WriteSkipped.Load(), ev.Files.Load(), ev.Bytes.Load())
 	}))
+	raw, _ := os.ReadFile(cfgPath)
+	console := ui.New(ui.Deps{ConfigPath: cfgPath, Cfg: cfg, Res: res, Raw: raw, Store: st, Proxy: p, Up: up, Ev: ev,
+		Tel: tel, Version: version, SampleEvery: res.UISampleEvery, Started: time.Now(), Log: log,
+		// exit code 3 is a failure for systemd Restart=on-failure, so the supervisor starts the process with the saved config
+		Restart: func() { tel.Shutdown(2 * time.Second); os.Exit(3) }})
+	console.Register(admin, guard)
 	go func() { log.Error("admin server", "error", http.ListenAndServe(cfg.Server.AdminListen, admin)) }()
 
 	addr := cfg.Server.Listen

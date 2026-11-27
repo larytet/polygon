@@ -63,3 +63,20 @@ func TestParseSize(t *testing.T) {
 		}
 	}
 }
+
+func TestParseValidatesWithoutTouchingTheDisk(t *testing.T) {
+	dir := t.TempDir() + "/not-created"
+	text := "[polygon]\napi_key = \"k\"\n[cache]\ndir = \"" + dir + "\"\n[ui]\nallow_edit = true\nsample_interval = \"2s\"\n"
+	cfg, res, err := Parse([]byte(text))
+	if err != nil || !cfg.UI.AllowEdit || res.UISampleEvery.Seconds() != 2 {
+		t.Fatalf("parse: %v %+v", err, cfg)
+	}
+	if _, err := os.Stat(dir); err == nil {
+		t.Fatal("Parse must not create the cache directory")
+	}
+	for _, bad := range []string{"[polygon]\napi_key = \"k\"\n[ui]\nsample_interval = \"100ms\"\n", "[polygon]\napi_key = \"k\"\n[ui]\nbogus = 1\n", "[polygon]\napi_key = \"\"\n"} {
+		if _, _, err := Parse([]byte(bad)); err == nil {
+			t.Fatalf("expected an error for %q", bad)
+		}
+	}
+}

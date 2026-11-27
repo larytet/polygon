@@ -22,6 +22,14 @@ type Config struct {
 	Cache     Cache            `toml:"cache"`
 	Evict     Evict            `toml:"evict"`
 	Telemetry telemetry.Config `toml:"telemetry"`
+	UI        UI               `toml:"ui"`
+}
+
+// UI configures the web console served on the admin listener under /ui/.
+type UI struct {
+	AllowEdit    bool   `toml:"allow_edit"`      // the console may save the config file
+	AllowRestart bool   `toml:"allow_restart"`   // the console may stop the process so its supervisor restarts it
+	SampleEvery  string `toml:"sample_interval"` // chart sampling interval (default 10s)
 }
 
 type Polygon struct {
@@ -66,6 +74,7 @@ type Evict struct {
 type Resolved struct {
 	MaxBytes, MinFreeDisk, EvictBytesPerMinute      int64
 	ClientWaitTimeout, FinalizeDelay, EvictInterval time.Duration
+	UISampleEvery                                   time.Duration
 }
 
 func Defaults() Config {
@@ -78,6 +87,7 @@ func Defaults() Config {
 			LowWatermark: 0.80, MinFreeDisk: "20GiB", FinalizeDelay: "24h"},
 		Evict: Evict{Interval: "60s", BytesPerMinute: "1GiB", FilesPerMinute: 120, ProtectRecentDays: 7,
 			MaxSeriesEvictFraction: 0.10, Pin: []string{"grouped/*", "reference/*"}},
+		UI: UI{SampleEvery: "10s"},
 	}
 }
 
@@ -87,17 +97,38 @@ func Load(path string) (*Config, *Resolved, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("read config: %w", err)
 	}
+	cfg, err := decode(raw, path)
+	if err != nil {
+		return nil, nil, err
+	}
+	r, err := cfg.validate(true)
+	if err != nil {
+		return nil, nil, err
+	}
+	return cfg, r, nil
+}
+
+func decode(raw []byte, name string) (*Config, error) {
 	cfg := Defaults()
 	dec := toml.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&cfg); err != nil {
-		return nil, nil, fmt.Errorf("parse config %s: %s", path, redact(err.Error(), cfg.Polygon.APIKey))
+		return nil, fmt.Errorf("parse config %s: %s", name, redact(err.Error(), cfg.Polygon.APIKey))
 	}
-	r, err := cfg.Validate()
+	return &cfg, nil
+}
+
+// Parse decodes and checks raw config text without touching the disk (the console validates edits with it).
+func Parse(raw []byte) (*Config, *Resolved, error) {
+	cfg, err := decode(raw, "config")
 	if err != nil {
 		return nil, nil, err
 	}
-	return &cfg, r, nil
+	r, err := cfg.validate(false)
+	if err != nil {
+		return nil, nil, err
+	}
+	return cfg, r, nil
 }
 
 // InsecurePerms reports whether the file is accessible by group or others.
@@ -106,7 +137,10 @@ func InsecurePerms(path string) bool {
 	return err == nil && st.Mode().Perm()&0o077 != 0
 }
 
-func (c *Config) Validate() (*Resolved, error) {
+func (c *Config) Validate() (*Resolved, error) { return c.validate(true) }
+
+// validate checks the values; touchDisk also creates and writes the cache directory.
+func (c *Config) validate(touchDisk bool) (*Resolved, error) {
 	var r Resolved
 	var err error
 	if strings.TrimSpace(c.Polygon.APIKey) == "" || c.Polygon.APIKey == "REPLACE_ME" {
@@ -146,8 +180,14 @@ func (c *Config) Validate() (*Resolved, error) {
 	if r.FinalizeDelay, err = time.ParseDuration(c.Cache.FinalizeDelay); err != nil || r.FinalizeDelay < 0 {
 		return nil, fmt.Errorf("config: cache.finalize_delay invalid")
 	}
+	if r.UISampleEvery, err = time.ParseDuration(c.UI.SampleEvery); err != nil || r.UISampleEvery < time.Second {
+		return nil, fmt.Errorf("config: ui.sample_interval invalid (at least 1s)")
+	}
 	if err := c.Telemetry.Normalize(); err != nil {
 		return nil, fmt.Errorf("config: %v", err)
+	}
+	if !touchDisk {
+		return &r, nil
 	}
 	if err := os.MkdirAll(c.Cache.Dir, 0o755); err != nil {
 		return nil, fmt.Errorf("config: cache.dir not creatable: %v", err)

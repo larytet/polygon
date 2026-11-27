@@ -64,6 +64,9 @@ func (c *Config) Normalize() error {
 type Telemetry struct {
 	meter metric.Meter
 
+	// Live holds the in-process counters behind the web console.
+	Live Live
+
 	requests     metric.Int64Counter
 	reqDuration  metric.Float64Histogram
 	upRequests   metric.Int64Counter
@@ -162,6 +165,7 @@ func StatusClass(code int) string { return fmt.Sprintf("%dxx", code/100) }
 
 // Request records one answered client request.
 func (t *Telemetry) Request(endpoint, cache string, status int, d time.Duration) {
+	t.Live.request(d)
 	ctx := context.Background()
 	t.requests.Add(ctx, 1, metric.WithAttributes(attr("endpoint", endpoint), attr("cache", cache), attr("status", StatusClass(status))))
 	t.reqDuration.Record(ctx, d.Seconds(), metric.WithAttributes(attr("endpoint", endpoint), attr("cache", cache)))
@@ -169,6 +173,7 @@ func (t *Telemetry) Request(endpoint, cache string, status int, d time.Duration)
 
 // Upstream records one call sent to Polygon. status 0 means a network error.
 func (t *Telemetry) Upstream(endpoint string, status int, d time.Duration) {
+	t.Live.upstream(status, d)
 	ctx := context.Background()
 	class := "error"
 	if status > 0 {
@@ -180,11 +185,13 @@ func (t *Telemetry) Upstream(endpoint string, status int, d time.Duration) {
 
 // Retry records a repeated upstream attempt; reason is 429, 5xx or network.
 func (t *Telemetry) Retry(reason string) {
+	t.Live.Retries.Add(1)
 	t.upRetries.Add(context.Background(), 1, metric.WithAttributes(attr("reason", reason)))
 }
 
 // Error counts an error by type.
 func (t *Telemetry) Error(kind string) {
+	t.Live.error(kind)
 	t.errors.Add(context.Background(), 1, metric.WithAttributes(attr("type", kind)))
 }
 
