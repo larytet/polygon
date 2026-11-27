@@ -8,3 +8,4 @@ polygonproxy.toml
 /cache/
 *.test
 *.out
+/e2e/build/

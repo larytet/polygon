@@ -66,7 +66,7 @@ func serve(cfg *config.Config, res *config.Resolved, st *store.Store, log *slog.
 		MaxRetries: cfg.RateLimit.MaxRetries, WaitTimeout: res.ClientWaitTimeout,
 	})
 	p := proxy.New(proxy.Options{Store: st, Upstream: up, FinalizeDelay: res.FinalizeDelay,
-		ClientToken: cfg.Server.ClientToken, Log: log})
+		ClientToken: cfg.Server.ClientToken, MaxBytes: res.MaxBytes, Log: log})
 	ev := evict.New(st, evict.Options{MaxBytes: res.MaxBytes, Soft: cfg.Cache.SoftWatermark,
 		Low: cfg.Cache.LowWatermark, BytesPerMinute: res.EvictBytesPerMinute,
 		FilesPerMinute: cfg.Evict.FilesPerMinute, MaxSeriesFrac: cfg.Evict.MaxSeriesEvictFraction,
@@ -96,7 +96,7 @@ func serve(cfg *config.Config, res *config.Resolved, st *store.Store, log *slog.
 	admin.HandleFunc("/metrics", guard(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "requests_total %d\ncache_hits_total %d\ncache_partial_total %d\ncache_miss_total %d\nbypass_total %d\nupstream_calls_total %d\ncache_bytes %d\ncorrupt_segments_total %d\ncache_write_skipped_total %d\nevicted_files_total %d\nevicted_bytes_total %d\n",
 			p.M.Requests.Load(), p.M.Hits.Load(), p.M.Partial.Load(), p.M.Miss.Load(), p.M.Bypass.Load(),
-			up.Calls(), st.Size(), p.M.CorruptSegments.Load(), p.M.WriteSkipped.Load(), ev.Total.Files, ev.Total.Bytes)
+			up.Calls(), st.Size(), p.M.CorruptSegments.Load(), p.M.WriteSkipped.Load(), ev.Files.Load(), ev.Bytes.Load())
 	}))
 	go func() { log.Error("admin server", "error", http.ListenAndServe(cfg.Server.AdminListen, admin)) }()
 

@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	_ "time/tzdata" // static binaries have no system zoneinfo
 
 	"github.com/larytet/polygon/internal/store"
 	"github.com/larytet/polygon/internal/upstream"
@@ -47,6 +48,7 @@ type Options struct {
 	FinalizeDelay time.Duration
 	ClientToken   string
 	ShortTTL      time.Duration // TTL of non-final data (FR-FRESH-2)
+	MaxBytes      int64         // hard cap; 0 = unlimited (FR-STO-6)
 	Log           *slog.Logger
 }
 
@@ -224,7 +226,7 @@ func (p *Proxy) serveAggs(w http.ResponseWriter, r *http.Request, q url.Values, 
 
 	lk := p.seriesLock(series)
 	lk.Lock()
-	bars, calls, hitBars, errResp, err := p.fill(r.Context(), series, ticker, mult, timespan, adjusted, from, to, force)
+	bars, calls, hitBars, skipped, errResp, err := p.fill(r.Context(), series, ticker, mult, timespan, adjusted, from, to, force)
 	lk.Unlock()
 	if errResp != nil {
 		copyHeaders(w, errResp)
@@ -240,6 +242,9 @@ func (p *Proxy) serveAggs(w http.ResponseWriter, r *http.Request, q url.Values, 
 
 	status := "HIT"
 	switch {
+	case skipped:
+		status = "BYPASS"
+		p.M.Bypass.Add(1)
 	case calls > 0 && hitBars:
 		status = "PARTIAL"
 		p.M.Partial.Add(1)
@@ -288,7 +293,7 @@ func etDate(ms int64) string { return time.UnixMilli(ms).In(et).Format("2006-01-
 
 // fill makes [from,to] available: reads covered data, fetches gaps. Caller holds the series lock.
 func (p *Proxy) fill(ctx context.Context, series, ticker, mult, timespan, adjusted, from, to string, force bool) (
-	bars []store.Bar, calls int, hitBars bool, errResp *upstream.Response, err error) {
+	bars []store.Bar, calls int, hitBars, skipped bool, errResp *upstream.Response, err error) {
 
 	final := p.finalTo()
 	storeTo := to
@@ -323,7 +328,14 @@ func (p *Proxy) fill(ctx context.Context, series, ticker, mult, timespan, adjust
 		fetched, c, er, ferr := p.fetchRange(ctx, ticker, mult, timespan, adjusted, gp.From, gp.To)
 		calls += c
 		if er != nil || ferr != nil {
-			return nil, calls, hitBars, er, ferr
+			return nil, calls, hitBars, skipped, er, ferr
+		}
+		// FR-STO-6: never evict from the write path; over the hard cap the answer is served uncached.
+		if p.o.MaxBytes > 0 && p.o.Store.Size()+int64(len(fetched))*64+2048 > p.o.MaxBytes {
+			p.M.WriteSkipped.Add(1)
+			skipped = true
+			bars = append(bars, fetched...)
+			continue
 		}
 		if _, serr := p.o.Store.Add(series, ticker, adjusted, timespan, gp.From, gp.To, fetched); serr != nil {
 			p.M.WriteSkipped.Add(1) // FR-STO-7: never fail the client because of a write error
@@ -346,7 +358,7 @@ func (p *Proxy) fill(ctx context.Context, series, ticker, mult, timespan, adjust
 			fetched, c, er, ferr := p.fetchRange(ctx, ticker, mult, timespan, adjusted, tf, to)
 			calls += c
 			if er != nil || ferr != nil {
-				return nil, calls, hitBars, er, ferr
+				return nil, calls, hitBars, skipped, er, ferr
 			}
 			p.bufMu.Lock()
 			p.buf[key] = bufEntry{fetched, p.o.Now()}
@@ -364,7 +376,7 @@ func (p *Proxy) fill(ctx context.Context, series, ticker, mult, timespan, adjust
 		last = b.Ts
 		out = append(out, b)
 	}
-	return out, calls, hitBars, nil, nil
+	return out, calls, hitBars, skipped, nil, nil
 }
 
 func removeSeg(s []*store.Segment, g *store.Segment) []*store.Segment {

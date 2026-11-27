@@ -1,0 +1,25 @@
+# Test configuration. The key is a throwaway value shared with the emulator.
+[polygon]
+api_key = "e2e-test-key-7f3a9c"
+base_url = "http://emulator:9000"
+
+[server]
+listen = "0.0.0.0:8080"
+admin_listen = "0.0.0.0:8081"
+admin_token = "e2e-admin"
+
+# Tiny cache so eviction is easy to trigger; slow eviction: 4 files per minute.
+[cache]
+dir = "/data"
+max_bytes = "20KB"
+soft_watermark = 0.5
+low_watermark = 0.3
+min_free_disk = "0"
+finalize_delay = "24h"
+
+[evict]
+interval = "2s"
+bytes_per_minute = "1MiB"
+files_per_minute = 4
+protect_recent_days = 0
+max_series_evict_fraction = 1.0

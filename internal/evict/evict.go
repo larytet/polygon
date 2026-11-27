@@ -3,6 +3,7 @@ package evict
 
 import (
 	"sort"
+	"sync/atomic"
 	"time"
 
 	"github.com/larytet/polygon/internal/store"
@@ -22,10 +23,10 @@ type Evictor struct {
 	o  Options
 	st *store.Store
 
-	evicting   bool
-	events     []event // removals within the last minute, for rate limiting
-	seriesHist []seriesEv
-	Total      struct{ Files, Bytes int64 }
+	evicting     bool
+	events       []event // removals within the last minute, for rate limiting
+	seriesHist   []seriesEv
+	Files, Bytes atomic.Int64 // totals, read by metrics
 }
 
 type event struct {
@@ -98,8 +99,8 @@ func (e *Evictor) Step() bool {
 		if e.st.TryEvict(g.ID) {
 			e.events = append(e.events, event{now, g.Size})
 			e.seriesHist = append(e.seriesHist, seriesEv{g.Series, now})
-			e.Total.Files++
-			e.Total.Bytes += g.Size
+			e.Files.Add(1)
+			e.Bytes.Add(g.Size)
 			return true
 		}
 	}

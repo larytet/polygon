@@ -1,0 +1,3 @@
+FROM scratch
+COPY build/polygonproxy /polygonproxy
+ENTRYPOINT ["/polygonproxy", "serve", "--config", "/etc/polygonproxy.toml"]
