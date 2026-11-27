@@ -384,6 +384,10 @@ func writeFile(path string, data []byte) error {
 	}
 	if werr != nil {
 		os.Remove(name)
+		// a single file bind-mounted into a container cannot be renamed over: rewrite it in place
+		if os.WriteFile(path, data, mode) == nil {
+			return nil
+		}
 	}
 	return werr
 }
